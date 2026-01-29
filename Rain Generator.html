@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rain V19 (Perfected)</title>
+    <style>
+        /* --- CSS OFFLINE --- */
+        :root {
+            --bg-color: #020617;
+            --panel-bg: rgba(15, 23, 42, 0.90);
+            --accent-color: #38bdf8;
+            --text-main: #f8fafc;
+            --border-color: rgba(255, 255, 255, 0.15);
+            --glass-blur: 16px;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-color); color: var(--text-main);
+            height: 100vh; width: 100vw; display: flex; align-items: center; justify-content: center;
+            overflow: hidden; user-select: none;
+        }
+
+        /* LAYERS */
+        #bgContainer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 0;
+            background-color: #1e293b; 
+            background-size: cover; background-position: center;
+            transition: opacity 1.5s ease; opacity: 0;
+        }
+        
+        #visualCanvas { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            z-index: 5; pointer-events: none; 
+        }
+        
+        #flashOverlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #fff;
+            opacity: 0; z-index: 10; pointer-events: none; transition: opacity 0.05s;
+        }
+        
+        svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 2; fill: none; }
+
+        /* Start Screen */
+        #startOverlay {
+            position: absolute; inset: 0; z-index: 100; background-color: var(--bg-color);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: opacity 0.5s;
+        }
+        .start-btn {
+            background-color: #0284c7; color: white; padding: 16px 48px; border-radius: 99px; border: none;
+            font-size: 1.2rem; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 12px;
+            box-shadow: 0 0 40px rgba(56, 189, 248, 0.5); transition: transform 0.2s;
+        }
+        .start-btn:hover { transform: scale(1.05); background-color: #0ea5e9; }
+
+        /* Panel */
+        #mainPanel {
+            position: relative; z-index: 50; width: 90%; max-width: 440px;
+            background: var(--panel-bg); 
+            border: 1px solid var(--border-color); border-radius: 24px;
+            box-shadow: 0 50px 100px -20px rgba(0, 0, 0, 0.9);
+            opacity: 0; pointer-events: none; transform: translateY(30px);
+            transition: all 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+            max-height: 90vh; display: flex; flex-direction: column;
+            backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur));
+        }
+        #mainPanel.visible { opacity: 1; pointer-events: auto; transform: translateY(0); }
+
+        .panel-header {
+            padding: 20px 24px; border-bottom: 1px solid var(--border-color);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .header-actions { display: flex; gap: 8px; }
+        
+        .icon-btn {
+            background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2);
+            color: #fff; width: 36px; height: 36px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; cursor: pointer;
+        }
+        .icon-btn.active { background: var(--accent-color); color: #000; }
+
+        .panel-content { padding: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 24px; }
+        .control-group { display: flex; flex-direction: column; gap: 10px; }
+        
+        .label-row { display: flex; justify-content: space-between; align-items: center; }
+        .label-text { font-weight: 600; display: flex; align-items: center; gap: 10px; font-size: 0.9rem; }
+        .sub-text { font-size: 0.75rem; color: #94a3b8; display: flex; justify-content: space-between; margin-top: 4px; }
+        
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; cursor: pointer; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 8px; background: #334155; border-radius: 4px; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 20px; width: 20px; border-radius: 50%;
+            background: var(--accent-color); margin-top: -6px;
+            border: 2px solid #fff; box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+        }
+
+        .texture-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .texture-btn {
+            background: rgba(255,255,255,0.05); border: 1px solid #475569; color: #94a3b8;
+            padding: 12px; border-radius: 10px; cursor: pointer; text-align: center; font-size: 0.8rem;
+            transition: all 0.2s;
+        }
+        .texture-btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent-color); color: #fff; font-weight: bold; }
+
+        .wind-box {
+            background: linear-gradient(90deg, rgba(6, 182, 212, 0.1), rgba(15, 23, 42, 0));
+            border: 1px solid rgba(6, 182, 212, 0.3); padding: 16px; border-radius: 16px;
+        }
+
+        .thunder-box {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(0,0,0,0));
+            border: 1px solid rgba(99, 102, 241, 0.3); padding: 16px; border-radius: 16px;
+        }
+        .thunder-btn {
+            background: rgba(99, 102, 241, 0.3); color: #fff; width: 100%; padding: 12px; 
+            border-radius: 10px; border: 1px solid rgba(99, 102, 241, 0.5); font-weight: bold; cursor: pointer;
+            margin-top: 10px;
+        }
+        .thunder-btn:active { background: #fbbf24; color: #000; border-color: #fbbf24; }
+
+        /* Monitor */
+        #infoPanel {
+            background: #020617; border-top: 1px solid #334155; padding: 15px 24px;
+            display: none; gap: 15px; font-size: 0.8rem; color: #94a3b8;
+        }
+        .stat-val { color: #fff; font-weight: bold; font-family: monospace; font-size: 1rem; }
+    </style>
+</head>
+<body>
+
+    <div id="bgContainer"></div>
+    <div id="flashOverlay"></div>
+    <canvas id="visualCanvas"></canvas>
+
+    <div id="startOverlay">
+        <h1 style="color:white; margin-bottom:20px;">Rain Ultimate V19</h1>
+        <button id="btnStart" class="start-btn">
+            <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+            Mulai (Start)
+        </button>
+    </div>
+
+    <div id="mainPanel">
+        <div class="panel-header">
+            <div class="label-text">Rain Mixer</div>
+            <div class="header-actions">
+                <button id="btnInfo" class="icon-btn">i</button>
+                <button id="btnStop" class="icon-btn" style="color:#f87171; border-color:#7f1d1d;">&#x2715;</button>
+            </div>
+        </div>
+
+        <div id="infoPanel">
+            <div>Debit: <span id="valDebit" class="stat-val">0</span> mm/h</div>
+            <div>Angin: <span id="valWind" class="stat-val">0</span> km/h</div>
+        </div>
+
+        <div class="panel-content">
+            <!-- 1. MAIN -->
+            <div class="control-group">
+                <div class="label-row"><span class="label-text">Hujan Latar</span></div>
+                <input type="range" id="sliderRain1" min="0" max="100" value="50">
+            </div>
+
+            <!-- 2. SURFACE -->
+            <div class="control-group">
+                <div class="label-row"><span class="label-text">Suara Permukaan</span></div>
+                <div class="texture-grid">
+                    <button class="texture-btn active" data-type="terpal">Terpal</button>
+                    <button class="texture-btn" data-type="genting">Genting</button>
+                    <button class="texture-btn" data-type="batu">Batu</button>
+                    <button class="texture-btn" data-type="rumput">Rumput</button>
+                </div>
+                <div class="label-row" style="margin-top:5px">
+                    <span style="font-size:0.75rem">Volume</span>
+                    <!-- Slider Surface sekarang lebar penuh (100%) -->
+                    <input type="range" id="sliderRain2" min="0" max="100" value="0" class="flex-1">
+                </div>
+                <div id="waveIndicator" style="text-align: center; font-size: 0.65rem; color: #38bdf8; display: none;">~ Stable Wave ~</div>
+            </div>
+
+            <!-- 3. WIND -->
+            <div class="control-group wind-box">
+                <div class="label-row"><span class="label-text" style="color:#67e8f9">Angin (Wind)</span></div>
+                
+                <!-- Intensitas Angin -->
+                <div class="label-row" style="margin-bottom:-5px"><span style="font-size:0.7rem; color:#94a3b8;">Kekuatan</span></div>
+                <input type="range" id="sliderWind" min="0" max="100" value="0">
+                
+                <!-- Nada Angin (Pitch) -->
+                <div class="label-row" style="margin-top:8px; margin-bottom:-5px"><span style="font-size:0.7rem; color:#94a3b8;">Nada / Medan</span></div>
+                <input type="range" id="sliderWindTone" min="0" max="100" value="50">
+                <div class="sub-text" style="color: #67e8f9;"><span>Berat (Gunung)</span><span>Siul (Celah)</span></div>
+            </div>
+
+            <!-- 4. THUNDER -->
+            <div class="thunder-box">
+                <div class="label-row">
+                    <span class="label-text" style="color:#a5b4fc">Petir</span>
+                    <label style="display:flex; gap:5px; font-size:0.7rem; align-items:center;">
+                        AUTO <input type="checkbox" id="checkThunderAuto">
+                    </label>
+                </div>
+                <input type="range" id="sliderThunderVol" min="0" max="100" value="80">
+                <button id="btnThunderTrigger" class="thunder-btn">Glegar!</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let actx;
+        let isRunning = false;
+        
+        let pinkNoiseBuffer, brownNoiseBuffer;
+        
+        // Nodes
+        let rain1Node, rain1Gain, rain1Filter;
+        let surfaceNode, surfaceGain, surfaceFilter1, surfaceFilter2;
+        let windNode, windGain, windFilter; 
+        
+        let windGustTimer;
+        let currentSurface = 'terpal'; 
+        let thunderAutoInterval;
+        let lfoNode, lfoGain;
+
+        // Visual Vars
+        let dropSpeed = 50; 
+        let windVisualSpeed = 0;
+
+        // --- INIT ---
+        document.getElementById('btnStart').addEventListener('click', () => {
+            if(!isRunning) {
+                initAudio();
+                isRunning = true;
+                document.getElementById('startOverlay').style.opacity = 0;
+                setTimeout(() => document.getElementById('startOverlay').style.display = 'none', 500);
+                document.getElementById('mainPanel').classList.add('visible');
+            }
+        });
+
+        document.getElementById('btnStop').addEventListener('click', () => location.reload());
+
+        async function initAudio() {
+            actx = new AudioContext();
+            await actx.resume();
+
+            // Buffers 5s
+            const bufferSize = actx.sampleRate * 5;
+            pinkNoiseBuffer = actx.createBuffer(1, bufferSize, actx.sampleRate);
+            brownNoiseBuffer = actx.createBuffer(1, bufferSize, actx.sampleRate);
+            const pink = pinkNoiseBuffer.getChannelData(0);
+            const brown = brownNoiseBuffer.getChannelData(0);
+
+            // Generate Noise
+            let b0=0, b1=0, b2=0, b3=0, b4=0, b5=0, b6=0;
+            let lastOut = 0;
+            for (let i = 0; i < bufferSize; i++) {
+                const white = Math.random() * 2 - 1;
+                // Pink
+                b0 = 0.99886 * b0 + white * 0.0555179;
+                b1 = 0.99332 * b1 + white * 0.0750759;
+                b2 = 0.96900 * b2 + white * 0.1538520;
+                b3 = 0.86650 * b3 + white * 0.3104856;
+                b4 = 0.55000 * b4 + white * 0.5329522;
+                b5 = -0.7616 * b5 - white * 0.0168980;
+                pink[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+                b6 = white * 0.115926;
+                // Brown
+                lastOut = (lastOut + (0.02 * white)) / 1.02;
+                brown[i] = lastOut * 3.5;
+                if(brown[i] > 1) brown[i] = 1; if(brown[i] < -1) brown[i] = -1;
+            }
+
+            setupRain1();
+            setupSurface();
+            setupWind();
+            
+            updateMainRain(50);
+            
+            startVisuals();
+            loadBG();
+        }
+
+        function loadBG() {
+            const img = new Image();
+            img.src = "https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?q=80&w=1200&auto=format&fit=crop";
+            img.onload = () => {
+                const bg = document.getElementById('bgContainer');
+                bg.style.backgroundImage = `url('${img.src}')`;
+                bg.style.opacity = 0.4;
+            };
+        }
+
+        // --- RAIN 1 ---
+        function setupRain1() {
+            rain1Node = actx.createBufferSource();
+            rain1Node.buffer = pinkNoiseBuffer;
+            rain1Node.loop = true;
+            rain1Filter = actx.createBiquadFilter();
+            rain1Filter.type = 'lowpass';
+            rain1Gain = actx.createGain();
+            rain1Gain.gain.value = 0;
+            rain1Node.connect(rain1Filter).connect(rain1Gain).connect(actx.destination);
+            rain1Node.start(0);
+        }
+
+        function updateMainRain(val) {
+            const vol = val / 100;
+            if(rain1Gain) rain1Gain.gain.setTargetAtTime(vol, actx.currentTime, 0.1);
+            if(rain1Filter) rain1Filter.frequency.setTargetAtTime(400 + (val * 30), actx.currentTime, 0.1);
+            dropSpeed = val;
+            updateMonitor();
+        }
+
+        document.getElementById('sliderRain1').addEventListener('input', (e) => updateMainRain(parseInt(e.target.value)));
+
+        // --- SURFACE ---
+        function setupSurface() {
+            surfaceNode = actx.createBufferSource(); surfaceNode.buffer = pinkNoiseBuffer; surfaceNode.loop = true;
+            surfaceFilter1 = actx.createBiquadFilter(); surfaceFilter2 = actx.createBiquadFilter();
+            surfaceGain = actx.createGain(); surfaceGain.gain.value = 0;
+            surfaceNode.connect(surfaceFilter1).connect(surfaceFilter2).connect(surfaceGain).connect(actx.destination);
+            surfaceNode.start(0);
+            updateSurface();
+        }
+
+        function updateSurface() {
+            const val = document.getElementById('sliderRain2').value / 100;
+            const t = actx.currentTime;
+            const indicator = document.getElementById('waveIndicator');
+            
+            if(lfoNode) { try{lfoNode.stop();}catch(e){} lfoNode=null; }
+            surfaceGain.gain.setTargetAtTime(val, t, 0.1);
+            indicator.style.display = 'none';
+
+            if(currentSurface === 'terpal') {
+                surfaceFilter1.type = 'lowpass'; surfaceFilter1.frequency.value = 600;
+                surfaceFilter2.type = 'peaking'; surfaceFilter2.frequency.value = 200; surfaceFilter2.gain.value = 10;
+            } else if(currentSurface === 'genting') {
+                surfaceFilter1.type = 'highpass'; surfaceFilter1.frequency.value = 1200;
+                surfaceFilter2.type = 'highshelf'; surfaceFilter2.frequency.value = 4000; surfaceFilter2.gain.value = 15;
+                if(val > 0) {
+                    indicator.style.display = 'block';
+                    lfoNode = actx.createOscillator(); lfoNode.frequency.value = 0.2;
+                    lfoGain = actx.createGain(); lfoGain.gain.value = val * 0.3;
+                    lfoNode.connect(lfoGain).connect(surfaceGain.gain);
+                    lfoNode.start(t);
+                }
+            } else if(currentSurface === 'batu') {
+                surfaceFilter1.type = 'highpass'; surfaceFilter1.frequency.value = 800;
+                surfaceFilter2.type = 'lowpass'; surfaceFilter2.frequency.value = 3000;
+            } else { // Rumput
+                surfaceFilter1.type = 'lowpass'; surfaceFilter1.frequency.value = 300;
+                surfaceFilter2.type = 'notch'; surfaceFilter2.frequency.value = 1000;
+            }
+        }
+
+        document.getElementById('sliderRain2').addEventListener('input', updateSurface);
+        document.querySelectorAll('.texture-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.texture-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentSurface = btn.getAttribute('data-type');
+                updateSurface();
+            });
+        });
+
+        // --- WIND (FIXED & IMPROVED) ---
+        function setupWind() {
+            windNode = actx.createBufferSource();
+            windNode.buffer = pinkNoiseBuffer; // Pink is best base
+            windNode.loop = true;
+
+            windFilter = actx.createBiquadFilter();
+            windFilter.type = 'bandpass'; 
+            windFilter.frequency.value = 400; // Controlled by Tone Slider
+            windFilter.Q.value = 4.0; // High Q for whistle
+
+            windGain = actx.createGain();
+            windGain.gain.value = 0;
+
+            windNode.connect(windFilter).connect(windGain).connect(actx.destination);
+            windNode.start(0);
+            
+            scheduleWindGust();
+        }
+
+        function updateWindParams() {
+            const windVal = parseInt(document.getElementById('sliderWind').value);
+            const toneVal = parseInt(document.getElementById('sliderWindTone').value);
+            const t = actx.currentTime;
+
+            // Volume Gain
+            const vol = windVal / 100;
+            windGain.gain.setTargetAtTime(vol * 1.2, t, 0.2); // Boost volume
+
+            // Base Pitch based on Tone Slider
+            // 0 = 100Hz (Deep Rumble)
+            // 100 = 1000Hz (High Whistle)
+            const baseFreq = 100 + (toneVal * 9); 
+            windFilter.frequency.setTargetAtTime(baseFreq, t, 0.5);
+
+            // Visual Speed update
+            windVisualSpeed = windVal / 15;
+            updateMonitor();
+        }
+
+        document.getElementById('sliderWind').addEventListener('input', updateWindParams);
+        document.getElementById('sliderWindTone').addEventListener('input', updateWindParams);
+
+        function scheduleWindGust() {
+            if(!actx) return;
+            const t = actx.currentTime;
+            const windVal = parseInt(document.getElementById('sliderWind').value);
+            const toneVal = parseInt(document.getElementById('sliderWindTone').value);
+            
+            if(windVal > 0) {
+                // Modulate Frequency slightly for "Whoosh" effect
+                const baseFreq = 100 + (toneVal * 9); 
+                const shift = (Math.random() * 200) - 100;
+                
+                windFilter.frequency.linearRampToValueAtTime(baseFreq + shift, t + 2);
+                windFilter.frequency.linearRampToValueAtTime(baseFreq, t + 4);
+            }
+            
+            setTimeout(scheduleWindGust, 4000 + Math.random() * 2000);
+        }
+
+        // --- THUNDER ---
+        function triggerThunder() {
+            if(!actx) return;
+            const vol = document.getElementById('sliderThunderVol').value / 100;
+            const src = actx.createBufferSource();
+            src.buffer = brownNoiseBuffer;
+            const flt = actx.createBiquadFilter(); flt.type='lowpass'; flt.frequency.value=400;
+            const gn = actx.createGain();
+            src.connect(flt).connect(gn).connect(actx.destination);
+            
+            const t = actx.currentTime;
+            gn.gain.setValueAtTime(0, t);
+            gn.gain.linearRampToValueAtTime(vol, t + 0.1);
+            gn.gain.exponentialRampToValueAtTime(0.01, t + 3);
+            src.start(t); src.stop(t + 3.5);
+            
+            const flash = document.getElementById('flashOverlay');
+            flash.style.opacity = 0.8;
+            setTimeout(() => flash.style.opacity = 0, 200);
+        }
+
+        document.getElementById('btnThunderTrigger').addEventListener('click', triggerThunder);
+        document.getElementById('checkThunderAuto').addEventListener('change', (e) => {
+            if(e.target.checked) {
+                (function loop(){
+                    thunderAutoInterval = setTimeout(() => {
+                        if(document.getElementById('checkThunderAuto').checked) { triggerThunder(); loop(); }
+                    }, 5000 + Math.random()*10000);
+                })();
+            } else clearTimeout(thunderAutoInterval);
+        });
+
+        // --- MONITOR ---
+        const btnInfo = document.getElementById('btnInfo');
+        const infoPanel = document.getElementById('infoPanel');
+        btnInfo.addEventListener('click', () => {
+            infoPanel.style.display = infoPanel.style.display === 'flex' ? 'none' : 'flex';
+            btnInfo.classList.toggle('active');
+        });
+
+        function updateMonitor() {
+            const r1 = parseInt(document.getElementById('sliderRain1').value);
+            const w = parseInt(document.getElementById('sliderWind').value);
+            document.getElementById('valDebit').innerText = (r1 * 1.5).toFixed(1);
+            document.getElementById('valWind').innerText = (w * 0.8).toFixed(1);
+        }
+
+        // --- VISUAL ENGINE (PERFECT FIX) ---
+        const canvas = document.getElementById('visualCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+        let drops = [];
+
+        function resize() { width = canvas.width = window.innerWidth; height = canvas.height = window.innerHeight; }
+        window.addEventListener('resize', resize); resize();
+
+        function startVisuals() { animate(); }
+
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+
+            if(dropSpeed > 0) {
+                // Logic Spawn Area (Meluas agar tidak bolong saat angin miring)
+                const spawnRate = dropSpeed < 20 ? 1 : Math.floor(dropSpeed / 4);
+                
+                // Area spawn diperlebar ke kiri dan kanan (buffer 400px)
+                const spawnWidth = width + 800; 
+                const startX = -400;
+
+                for(let k=0; k<spawnRate; k++) {
+                    if(drops.length < dropSpeed * 8) {
+                        drops.push({
+                            x: startX + Math.random() * spawnWidth,
+                            y: -100, // Spawn lebih tinggi
+                            l: Math.random() * 25 + 10,
+                            v: Math.random() * 10 + 20 + (dropSpeed/3)
+                        });
+                    }
+                }
+
+                // DRAW SEMI TRANSPARENT WHITE-BLUE
+                ctx.strokeStyle = 'rgba(174, 194, 224, 0.5)'; 
+                ctx.lineWidth = 1.5;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+
+                for(let i=0; i<drops.length; i++) {
+                    let d = drops[i];
+                    ctx.moveTo(d.x, d.y);
+                    // Angle visual
+                    const angleX = windVisualSpeed * 4; 
+                    ctx.lineTo(d.x + angleX, d.y + d.l);
+                    
+                    d.y += d.v;
+                    d.x += windVisualSpeed * 2;
+
+                    // Reset logic
+                    if(d.y > height) {
+                        d.y = -100;
+                        d.x = startX + Math.random() * spawnWidth;
+                    }
+                }
+                ctx.stroke();
+            }
+            if(isRunning) requestAnimationFrame(animate);
+        }
+
+    </script>
+</body>
+</html>
